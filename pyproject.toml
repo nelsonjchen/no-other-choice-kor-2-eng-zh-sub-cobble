@@ -1,0 +1,10 @@
+[project]
+name = "no-other-choice-kor-2-eng-zh-sub-cobble"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "google-genai>=1.61.0",
+    "python-dotenv>=1.2.1",
+]
