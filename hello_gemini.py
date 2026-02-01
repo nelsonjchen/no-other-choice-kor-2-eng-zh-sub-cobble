@@ -21,11 +21,11 @@ def main():
     try:
         response = client.models.generate_content(
             model="gemini-3-flash-preview", 
-            contents="Hello! Are you Gemini 3 Flash?",
+            contents="Write a poem",
             config=types.GenerateContentConfig(
-                # thinking_config=types.ThinkingConfig(
-                #     thinking_level=types.ThinkingLevel.LOW
-                # )
+                thinking_config=types.ThinkingConfig(
+                    thinking_level=types.ThinkingLevel.MINIMAL
+                )
             ),
         )
         print("\nResponse:")
