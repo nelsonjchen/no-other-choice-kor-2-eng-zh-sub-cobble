@@ -15,6 +15,7 @@ TIME_LIMIT_MINUTES = 10
 
 class SubtitleItem(BaseModel):
     index: int
+    timestamp: str # Added timestamp field
     text: str
 
 class TranslatedItem(BaseModel):
@@ -34,15 +35,22 @@ def parse_srt(filename):
     for block in blocks:
         lines = block.strip().split('\n')
         if len(lines) >= 3:
-            index = int(lines[0])
+            index_str = lines[0].strip()
+            if not index_str.isdigit():
+                continue # Skip malformed or non-index lines
+            index = int(index_str)
             timestamp_line = lines[1]
             text = "\n".join(lines[2:])
             
             start_time_str = timestamp_line.split('-->')[0].strip()
-            h, m, s_ms = start_time_str.split(':')
-            s, ms = s_ms.split(',')
-            total_minutes = int(h) * 60 + int(m) + float(s)/60
-            
+            # Handle cases where format might vary slightly
+            try:
+                h, m, s_ms = start_time_str.split(':')
+                s, ms = s_ms.split(',')
+                total_minutes = int(h) * 60 + int(m) + float(s)/60
+            except Exception:
+                total_minutes = 0 # Default if parse fails
+
             if total_minutes >= TIME_LIMIT_MINUTES:
                 print(f"Reached {TIME_LIMIT_MINUTES} minute mark at index {index}. Stopping.")
                 return 
@@ -69,7 +77,7 @@ def main():
         os.remove(OUTPUT_FILE)
     
     chunk_buffer = []
-    context_buffer = [] # Store previous items for context
+    context_buffer = [] 
     
     srt_iterator = parse_srt(INPUT_FILE)
     
@@ -81,7 +89,6 @@ def main():
                 
                 if len(chunk_buffer) >= CHUNK_SIZE:
                     process_chunk(client, chunk_buffer, context_buffer)
-                    # Update context buffer with the last few items of the current chunk
                     context_buffer = chunk_buffer[-CONTEXT_SIZE:]
                     chunk_buffer = [] 
                     
@@ -93,15 +100,15 @@ def main():
         print(f"An error occurred during processing: {e}")
 
 def process_chunk(client, chunk: List[dict], context: List[dict]):
-    """Sends a chunk to Gemini with context and writes the result."""
+    """Sends a chunk to Gemini with timestamps and context, then writes result."""
     
     subtitles_to_translate = [
-        SubtitleItem(index=item["index"], text=item["text"]) 
+        SubtitleItem(index=item["index"], timestamp=item["timestamp"], text=item["text"]) 
         for item in chunk
     ]
     
     context_items = [
-        SubtitleItem(index=item["index"], text=item["text"])
+        SubtitleItem(index=item["index"], timestamp=item["timestamp"], text=item["text"])
         for item in context
     ]
     
@@ -112,19 +119,20 @@ def process_chunk(client, chunk: List[dict], context: List[dict]):
     Translate the following English subtitles into Traditional Chinese (Taiwan).
     Maintain the nuance, tone, and context of the dialogue.
     
-    I will provide a list of 'Context Items' (from previous lines, do NOT translate these) and 'Items to Translate'.
-    Only output the translation for the 'Items to Translate'.
-    Return the translations in the exact same order with corresponding indices.
-    """
+    The input includes 'Context Items' (previous lines for reference, do NOT translate) 
+    and 'Items to Translate'. Timestamps are provided for timing context.
     
-    # Construct content with explicit separation
-    # We can pass a list of parts to contents.
+    Return the translations in the exact same order with corresponding indices.
+    Output MUST be a JSON object containing an array 'items' where each element has 'index' and 'translation'.
+    """
     
     context_part = f"CONTEXT ITEMS (Reference Only):\n{str([item.model_dump() for item in context_items])}\n"
     target_part = f"ITEMS TO TRANSLATE:\n{str([item.model_dump() for item in subtitles_to_translate])}"
     
     full_content = context_part + "\n" + target_part if context else target_part
 
+    import time
+    start_time = time.time()
     try:
         response = client.models.generate_content(
             model="gemini-3-flash-preview",
@@ -134,6 +142,8 @@ def process_chunk(client, chunk: List[dict], context: List[dict]):
                 "response_schema": TranslationResult,
             },
         )
+        duration = time.time() - start_time
+        print(f"Translation took {duration:.2f} seconds.")
         
         try:
             result = TranslationResult.model_validate_json(response.text)
