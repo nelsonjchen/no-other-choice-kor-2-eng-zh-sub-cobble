@@ -9,7 +9,7 @@ load_dotenv(override=True)
 
 INPUT_FILE = "no_other_choice_eng.srt"
 OUTPUT_FILE = "no_other_choice_zh.srt"
-CHUNK_SIZE = 50
+CHUNK_SIZE = 999999
 CONTEXT_SIZE = 3 # Number of previous lines to include as context
 TIME_LIMIT_MINUTES = 10
 
